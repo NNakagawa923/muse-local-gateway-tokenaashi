@@ -1,0 +1,19 @@
+# Fork addition (aashi): TLS-terminating loopback relay for Serve.
+# Tailnet connections are spliced raw to 127.0.0.1 in the sidecar's
+# network namespace, so this relay shares that namespace, terminates
+# TLS with the node's own certificate, and forwards to gateway/bench.
+# See relay.py for the full story.
+services:
+  relay:
+    image: python:3.12-slim
+    command: python -u /app/relay.py
+    volumes:
+      - ./relay.py:/app/relay.py:ro
+      - ./muse-gateway.<tailnet>.ts.net.crt:/app/cert.crt:ro
+      - ./muse-gateway.<tailnet>.ts.net.key:/app/cert.key:ro
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+      - gateway
+      - bench
+    restart: unless-stopped
