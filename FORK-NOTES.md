@@ -117,3 +117,13 @@ Request path, from the code: Muse client â†’ (Muse runtime's Tailscale proxy) â†
 ## Fork owner's content change (2026-11-28)
 
 - Removed the Korean-language files at the fork owner's direction: README.kr.md, SECURITY.kr.md, docs/direct.kr.md, docs/usb-serial.kr.md, docs/media/hero-kr-dark.svg, docs/media/hero-kr-light.svg. No code affected.
+
+## Addendum 2026-11-28 (install findings, verified live)
+
+- Transport reality of this stack (tailscale container, userspace networking): tailnet connections to the gateway node are spliced RAW to 127.0.0.1:<port> in the sidecar's network namespace. Tailscale Serve's Web-mode TLS termination never engages, and its proxy dials 127.0.0.1 with the configured port regardless of the backend host in the Proxy URL. Evidence: raw TLS ClientHello bytes arrived at the plain-HTTP gateway (its log shows them as 400 garbage), and Windows Schannel rejected the handshake from a member PC.
+- Working shape: serve.json reverted to plain TCP forwarding with targets 127.0.0.1:8730 / 127.0.0.1:8731, plus a TLS-terminating relay (relay.py, compose.override.yaml) sharing the sidecar namespace via network_mode: service:tailscale. The relay terminates TLS with the node's own Let's Encrypt certificate and forwards plain HTTP to gateway:8730 / bench:8731.
+- Certificate: exported once on the PC with `tailscale cert muse-gateway.<tailnet>.ts.net` inside the tailscale container, copied to the project folder, mounted into the relay. The exported copy goes stale at renewal (about 90 days); re-export and recreate the relay when TLS failures appear.
+- Namespace rule: after ANY recreation or restart of the tailscale container, run `docker compose up -d --force-recreate relay` LAST. The relay binds the namespace that exists at its own creation time; a later tailscale restart orphans it silently (connections then get refused or spliced nowhere).
+- Setup gotcha: setup writes COMPOSE_FILE=compose.yaml into .env, which stops compose from auto-loading compose.override.yaml. The installed .env was changed to COMPOSE_FILE=compose.yaml;compose.override.yaml (COMPOSE_PATH_SEPARATOR=; was already set).
+- Platform note: the Muse credential surrogate swap does not fire for plain-HTTP API calls (two registrations returned 401 while the same token tested ok from the PC). HTTPS is required for the registered-credential path, which is why the relay terminates TLS instead of passing Serve's Web mode.
+- Verified end to end 2026-11-28: health 200 on both APIs with the token, 401 without it, file PUT 201, bench exec returned stdout with exit code 0.
