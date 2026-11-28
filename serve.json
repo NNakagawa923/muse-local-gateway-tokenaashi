@@ -1,6 +1,6 @@
 {
   "TCP": {
-    "8730": { "TCPForward": "gateway:8730" },
-    "8731": { "TCPForward": "bench:8731" }
+    "8730": { "TCPForward": "127.0.0.1:8730" },
+    "8731": { "TCPForward": "127.0.0.1:8731" }
   }
 }
